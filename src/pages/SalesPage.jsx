@@ -5,9 +5,12 @@ import { COLORS, S } from "../styles/tokens";
 import { Badge, Pill } from "../components/Badge";
 import Modal from "../components/Modal";
 import ReceiptModal from "../components/ReceiptModal";
+import ReturnModal from "../components/ReturnModal";
 import Pagination, { PER_PAGE } from "../components/Pagination";
 import SelectDropdown from "../components/SelectDropdown";
-import { Download, Eye } from "../components/Icons";
+import SearchInput from "../components/SearchInput";
+import EmptyState from "../components/EmptyState";
+import { Download, Eye, RotateCcw } from "../components/Icons";
 import { exportCsv } from "../utils/exportCsv";
 
 const REMARK_OPTIONS = REMARKS_LIST.map((r) => ({ value: r, label: r }));
@@ -34,8 +37,8 @@ function CustomerHistoryModal({ customer, sales, onClose }) {
             { label: "Total billed",  value: peso(billed),      color: COLORS.amber  },
             { label: "Outstanding",   value: peso(outstanding),  color: COLORS.coral  },
           ].map((c) => (
-            <div key={c.label} style={{ background: "#fafaf9", borderRadius: 12, padding: "12px 14px" }}>
-              <div style={{ fontSize: 11, color: "#78716c", marginBottom: 4 }}>{c.label}</div>
+            <div key={c.label} style={{ background: "var(--bg-th)", borderRadius: 12, padding: "12px 14px" }}>
+              <div style={{ fontSize: 11, color: "var(--text-sub)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>{c.label}</div>
               <div style={{ fontSize: 16, fontWeight: 700, color: c.color }}>{c.value}</div>
             </div>
           ))}
@@ -67,7 +70,7 @@ function CustomerHistoryModal({ customer, sales, onClose }) {
   );
 }
 
-export default function SalesPage({ sales, setSales, inventory, setInventory, search: headerSearch, products: propProducts, customers: propCustomers, onAddToast }) {
+export default function SalesPage({ sales, setSales, inventory, setInventory, products: propProducts, customers: propCustomers, onAddToast }) {
   const products  = propProducts  || PRODUCTS;
   const customers = propCustomers || CUSTOMERS;
 
@@ -77,6 +80,7 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
   const [modal, setModal]         = useState(false);
   const [editRow, setEditRow]     = useState(null);
   const [receipt, setReceipt]     = useState(null);
+  const [returnRow, setReturnRow] = useState(null);
   const [custModal, setCustModal] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -84,12 +88,10 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
     const incStr = (r.inclusives || []).join(" ").toLowerCase();
     const sq = search.toLowerCase();
     const q  = !search  || r.customer.toLowerCase().includes(sq) || r.item.toLowerCase().includes(sq) || incStr.includes(sq);
-    const hq = headerSearch ? headerSearch.toLowerCase() : "";
-    const h  = !headerSearch || r.customer.toLowerCase().includes(hq) || r.item.toLowerCase().includes(hq) || incStr.includes(hq);
     const rm = !remarkF || r.remarks === remarkF;
     const c  = !coF     || r.co === coF;
-    return q && h && rm && c;
-  }), [sales, search, headerSearch, remarkF, coF]);
+    return q && rm && c;
+  }), [sales, search, remarkF, coF]);
 
   useEffect(() => { setCurrentPage(1); }, [search, remarkF, coF]);
 
@@ -114,12 +116,22 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
           if (!proceed) return;
         }
       }
+      fetch(`http://localhost:3000/api/sales/${editRow.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(row) });
       setSales((prev) => prev.map((r) => r.id === editRow.id ? row : r));
-      setInventory((prev) => prev.map((r) =>
+      
+      const newInventory = inventory.map((r) =>
         r.autoFrom?.type === "sale" && r.autoFrom.id === editRow.id
           ? { ...r, date: row.date, variant: row.item, qty: row.qty }
           : r
-      ));
+      );
+      setInventory(newInventory);
+      
+      // Update inventory backend
+      const updatedInv = newInventory.find(r => r.autoFrom?.type === "sale" && r.autoFrom.id === editRow.id);
+      if (updatedInv) {
+        fetch(`http://localhost:3000/api/inventory/${updatedInv.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedInv) });
+      }
+      onAddToast && onAddToast(`Updated sale for ${row.item}`);
     } else {
       const available = getStockBalance(inventory, row.item);
       if (row.qty > available) {
@@ -142,27 +154,53 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
         }
       });
       setInventory((prev) => [...newEntries, ...prev]);
+      fetch('http://localhost:3000/api/sales', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...row, id: saleId }) });
+      fetch('http://localhost:3000/api/inventory/batch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries: newEntries }) });
+      onAddToast && onAddToast(`Saved sale for ${row.item}`);
     }
   };
 
   const handleDelete = (id, item) => {
-    setSales((prev) => prev.filter((r) => r.id !== id));
-    // Remove both the main sale Out entry and any inclusive Out entries linked to this sale
-    setInventory((prev) => prev.filter((r) => !(r.autoFrom?.id === id && (r.autoFrom?.type === "sale" || r.autoFrom?.type === "sale-inclusive"))));
-    onAddToast && onAddToast(`Deleted sale for "${item.customer}"`, () => {
-      setSales((prev) => [item, ...prev]);
-      const cost = getLatestCost(inventory, item.item);
-      const restoredEntries = [
-        { id: nextId(), date: item.date, variant: item.item, cost, qty: item.qty, entry: "Out", autoFrom: { type: "sale", id } },
-      ];
-      (item.inclusives || []).forEach((inc) => {
-        if (products.includes(inc)) {
-          const incCost = getLatestCost(inventory, inc);
-          restoredEntries.push({ id: nextId(), date: item.date, variant: inc, cost: incCost, qty: 1, entry: "Out", autoFrom: { type: "sale-inclusive", id } });
-        }
-      });
-      setInventory((prev) => [...restoredEntries, ...prev]);
+    fetch(`http://localhost:3000/api/sales/${id}`, { method: 'DELETE' });
+    const relatedInv = inventory.filter(r => r.autoFrom?.id === id && (r.autoFrom?.type === "sale" || r.autoFrom?.type === "sale-inclusive"));
+    relatedInv.forEach(inv => {
+      fetch(`http://localhost:3000/api/inventory/${inv.id}`, { method: 'DELETE' });
     });
+
+    setSales((prev) => prev.filter((r) => r.id !== id));
+    setInventory((prev) => prev.filter((r) => !(r.autoFrom?.id === id && (r.autoFrom?.type === "sale" || r.autoFrom?.type === "sale-inclusive"))));
+    onAddToast && onAddToast(`Deleted sale for "${item.customer}"`);
+  };
+
+  const handleReturn = ({ date, qty, reason, action }) => {
+    const saleId = nextId();
+    // Negative sale entry to offset revenue
+    const negativeSale = {
+      ...returnRow,
+      id: saleId,
+      date,
+      qty: -qty,
+      remarks: "Refund",
+      inclusives: [], // Do not re-bundle inclusives for a return
+    };
+    setSales((prev) => [negativeSale, ...prev]);
+
+    if (action === "restock") {
+      const cost = getLatestCost(inventory, returnRow.item);
+      const returnEntry = {
+        id: nextId(),
+        date,
+        variant: returnRow.item,
+        cost,
+        qty,
+        entry: "In",
+        remarks: "Return: " + reason,
+        autoFrom: { type: "return", id: saleId }
+      };
+      setInventory((prev) => [returnEntry, ...prev]);
+    }
+    setReturnRow(null);
+    onAddToast && onAddToast(`Returned ${qty}x ${returnRow.item}`);
   };
 
   const openAdd  = () => { setEditRow(null); setModal(true); };
@@ -194,17 +232,18 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
           customers={customers}
         />
       )}
+      {returnRow && <ReturnModal sale={returnRow} onClose={() => setReturnRow(null)} onReturn={handleReturn} />}
       {receipt && <ReceiptModal sale={receipt} onClose={() => setReceipt(null)} />}
       {custModal && <CustomerHistoryModal customer={custModal} sales={sales} onClose={() => setCustModal(null)} />}
 
       <div style={S.pageHdr}>
         <h2 style={S.pageTitle}>Sales transactions</h2>
-        <span style={{ fontSize: 13, fontWeight: 600, color: "#1c1917" }}>Total: <strong>{peso(total)}</strong></span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--text-main)" }}>Total: <strong>{peso(total)}</strong></span>
       </div>
       <div style={S.card}>
         <div style={S.cardHdr}>
           <div style={S.searchRow}>
-            <input style={{ ...S.inputSm, width: 160 }} placeholder="Customer / item…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Customer / item…" width={240} />
             <SelectDropdown value={remarkF} onChange={setRemarkF} options={REMARK_OPTIONS} placeholder="All remarks" />
             <SelectDropdown value={coF} onChange={setCoF} options={CO_OPTIONS} placeholder="All C/O" />
             <button style={{ ...S.addBtn, background: "#f5f5f4", color: "#44403c", boxShadow: "none" }} onClick={handleExport}>
@@ -223,19 +262,23 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
               </tr>
             </thead>
             <tbody>
-              {paged.length ? paged.map((r) => (
-                <tr key={r.id} style={{ cursor: "pointer" }}>
-                  <td style={S.td} onClick={() => openEdit(r)}>{fmtDate(r.date)}</td>
+              {paged.length ? paged.map((r) => {
+                const isRefund = r.remarks === "Refund" || r.qty < 0;
+                return (
+                <tr key={r.id} style={{ cursor: "pointer", background: isRefund ? "var(--bg-muted)" : "transparent" }}>
+                  <td style={S.td} onClick={() => openEdit(r)}>
+                    <span style={{ color: isRefund ? COLORS.coral : "inherit" }}>{fmtDate(r.date)}</span>
+                  </td>
                   <td style={S.td}>
                     <button
-                      onClick={() => setCustModal(r.customer)}
+                      onClick={(e) => { e.stopPropagation(); setCustModal(r.customer); }}
                       style={{ background: "none", border: "none", cursor: "pointer", padding: 0, fontFamily: "inherit", fontSize: 12, color: COLORS.blue, fontWeight: 600, textDecoration: "underline", textDecorationStyle: "dotted" }}>
                       {r.customer}
                     </button>
                   </td>
                   <td style={S.tdR} onClick={() => openEdit(r)}>{peso(r.price)}</td>
-                  <td style={S.tdR} onClick={() => openEdit(r)}>{r.qty}</td>
-                  <td style={S.tdR} onClick={() => openEdit(r)}>{peso(r.price * r.qty)}</td>
+                  <td style={{ ...S.tdR, color: isRefund ? COLORS.coral : "inherit", fontWeight: isRefund ? 600 : 400 }} onClick={() => openEdit(r)}>{r.qty}</td>
+                  <td style={{ ...S.tdR, color: isRefund ? COLORS.coral : "inherit", fontWeight: isRefund ? 600 : 400 }} onClick={() => openEdit(r)}>{peso(r.price * r.qty)}</td>
                   <td style={S.td} onClick={() => openEdit(r)}><Badge label={r.remarks} /></td>
                   <td style={S.td} onClick={() => openEdit(r)}>{r.co}</td>
                   <td style={S.td} onClick={() => openEdit(r)}><Pill label={r.item} /></td>
@@ -245,22 +288,40 @@ export default function SalesPage({ sales, setSales, inventory, setInventory, se
                       : <span style={{ color: "#a8a29e", fontSize: 11 }}>—</span>}
                   </td>
                   <td style={S.td}>
-                    <button
-                      onClick={() => setReceipt(r)}
-                      title="View receipt"
-                      style={{
-                        background: "none", border: "none", cursor: "pointer", padding: 4,
-                        color: "#a8a29e", borderRadius: 6, display: "flex", alignItems: "center",
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.color = COLORS.orange}
-                      onMouseLeave={(e) => e.currentTarget.style.color = "#a8a29e"}
-                    >
-                      <Eye size={15} />
-                    </button>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setReceipt(r); }}
+                        title="View receipt"
+                        style={{
+                          background: "none", border: "none", cursor: "pointer", padding: 4,
+                          color: "#a8a29e", borderRadius: 6, display: "flex", alignItems: "center",
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.color = COLORS.blue}
+                        onMouseLeave={(e) => e.currentTarget.style.color = "#a8a29e"}
+                      >
+                        <Eye size={15} />
+                      </button>
+                      {r.qty > 0 && r.remarks !== "Refund" && (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); setReturnRow(r); }}
+                          title="Process Return"
+                          style={{
+                            background: "none", border: "none", cursor: "pointer", padding: 4,
+                            color: "#a8a29e", borderRadius: 6, display: "flex", alignItems: "center",
+                          }}
+                          onMouseEnter={(e) => e.currentTarget.style.color = COLORS.coral}
+                          onMouseLeave={(e) => e.currentTarget.style.color = "#a8a29e"}
+                        >
+                          <RotateCcw size={15} />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
-              )) : (
-                <tr><td colSpan={10} style={S.empty}>No sales match your filter.</td></tr>
+                );
+              }) : null}
+              {paged.length === 0 && (
+                <tr><td colSpan={10} style={{ padding: 0 }}><EmptyState message="No sales match your filter." /></td></tr>
               )}
             </tbody>
           </table>

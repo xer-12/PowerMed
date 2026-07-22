@@ -3,6 +3,8 @@ import { PRODUCTS, CUSTOMERS, REMARKS_LIST, CO_LIST, INCLUSIVES_LIST } from "../
 import { nextId } from "../utils/helpers";
 import { S } from "../styles/tokens";
 import { Trash } from "./Icons";
+import SearchableSelect from "./SearchableSelect";
+import { createPortal } from "react-dom";
 
 const EMPTY_INV     = { date: "", variant: "", cost: "", qty: "", entry: "In", batchNo: "", expiryDate: "" };
 const EMPTY_SALE    = { date: "", customer: "", item: "", price: "", qty: "", remarks: "SD", co: "HR", inclusives: [] };
@@ -65,10 +67,12 @@ export default function Modal({ type, onClose, onSave, onDelete, editData, produ
     <div style={S.formRow}>
       <label style={S.formLbl}>{label}</label>
       {opts ? (
-        <select style={S.formInp} value={form[key]} onChange={(e) => set(key, e.target.value)}>
-          <option value="">Select…</option>
-          {opts.map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
+        <SearchableSelect
+          value={form[key]}
+          onChange={(val) => set(key, val)}
+          options={opts}
+          placeholder={`Select ${label.toLowerCase()}...`}
+        />
       ) : (
         <input style={S.formInp} type={type} value={form[key] ?? ""} onChange={(e) => set(key, e.target.value)}
           placeholder={type === "date" ? today : placeholder} />
@@ -82,7 +86,7 @@ export default function Modal({ type, onClose, onSave, onDelete, editData, produ
     charity: isEdit ? "Edit charity entry"       : "Add charity entry",
   };
 
-  return (
+  return createPortal(
     <div style={S.modalBg} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div style={S.modal}>
         <h3 style={{ fontSize: 14, fontWeight: 500, marginBottom: 16 }}>{titles[type]}</h3>
@@ -198,6 +202,7 @@ export default function Modal({ type, onClose, onSave, onDelete, editData, produ
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

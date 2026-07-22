@@ -18,7 +18,84 @@
   --pm-shadow-soft: 0 18px 45px rgba(28,25,23,0.07), 0 6px 18px rgba(28,25,23,0.04);
   --pm-shadow-card: 0 10px 30px rgba(28,25,23,0.06), 0 2px 8px rgba(28,25,23,0.03);
   --pm-font:        'Poppins', sans-serif;
+
+  /* Tokens mapped variables */
+  --c-orange:   #ea580c;
+  --c-orange-bg: #fff7ed;
+  --c-coral:    #dc2626;
+  --c-coral-bg:  #fef2f2;
+  --c-blue:     #2563eb;
+  --c-blue-bg:   #eff6ff;
+  --c-amber:    #d97706;
+  --c-amber-bg:  #fffbeb;
+  --c-green:    #16a34a;
+  --c-green-bg:  #f0fdf4;
+  --c-pink:     #db2777;
+  --c-pink-bg:   #fdf2f8;
+  --c-teal:     #ea580c;
+  --c-teal-bg:   #fff7ed;
+
+  --bg-card: #fff;
+  --bg-muted: #f5f5f4;
+  --bg-th: #fafaf9;
+  --bg-input: #f5f5f4;
+  --bg-modal-backdrop: rgba(28,25,23,0.45);
+  
+  --text-main: #1c1917;
+  --text-sub: #78716c;
+  --text-body: #44403c;
+  --text-empty: #a8a29e;
+  
+  --border-light: #f5f5f4;
+  --border-input: transparent;
+  
+  --shadow-main: 0 10px 30px rgba(28,25,23,0.06), 0 2px 8px rgba(28,25,23,0.03);
+  --shadow-orange: 0 4px 14px rgba(234,88,12,0.3);
+  --shadow-modal: 0 24px 60px rgba(28,25,23,0.18);
 }
+
+.dark-mode {
+  --pm-bg:          #11100f;
+  --pm-surface:     #1c1917;
+  --pm-text:        #f5f5f4;
+  --pm-text-muted:  #a8a29e;
+  
+  --bg-card: #1c1917;
+  --bg-muted: #292524;
+  --bg-th: #292524;
+  --bg-input: #292524;
+  --bg-modal-backdrop: rgba(0,0,0,0.6);
+  
+  --text-main: #f5f5f4;
+  --text-sub: #a8a29e;
+  --text-body: #d6d3d1;
+  --text-empty: #78716c;
+  
+  --border-light: #292524;
+  --border-input: #44403c;
+  
+  --shadow-main: 0 10px 30px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.2);
+  --shadow-modal: 0 24px 60px rgba(0,0,0,0.5);
+  
+  --c-orange-bg: #431407;
+  --c-coral-bg:  #450a0a;
+  --c-blue-bg:   #172554;
+  --c-amber-bg:  #451a03;
+  --c-green-bg:  #052e16;
+  --c-pink-bg:   #500724;
+  --c-teal-bg:   #431407;
+}
+
+.dark-mode .pm-app {
+  background: linear-gradient(145deg, #1c1917 0%, #11100f 100%);
+}
+.dark-mode .pm-shell {
+  background: var(--pm-bg);
+}
+.dark-mode table tbody tr:hover { background: var(--bg-th); }
+.dark-mode .pm-search input::placeholder { color: var(--text-empty); }
+.dark-mode .pm-icon-btn:hover { background: var(--bg-muted); }
+.dark-mode .pm-profile:hover { background: var(--bg-muted); }
 
 * { box-sizing: border-box; }
 
@@ -383,6 +460,12 @@
   flex: 1;
   scroll-behavior: smooth;
   scrollbar-width: none;
+  animation: fadeInSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeInSlideUp {
+  0% { opacity: 0; transform: translateY(16px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
 
 .pm-content::-webkit-scrollbar { display: none; }
@@ -1027,37 +1110,42 @@ tr.pm-row-alt:hover { background: #f5f4f2; }
 /* ─── Toast notifications ─── */
 .pm-toast-container {
   position: fixed;
+  top: auto;
+  right: 24px;
   bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: auto;
+  transform: none;
   z-index: 300;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  align-items: center;
+  gap: 12px;
+  align-items: flex-end;
   pointer-events: none;
 }
 
 .pm-toast {
   display: flex;
   align-items: center;
-  gap: 12px;
-  background: #1c1917;
+  gap: 14px;
+  background: rgba(25, 25, 25, 0.75);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   color: #fff;
-  border-radius: 999px;
-  padding: 10px 16px 10px 20px;
-  font-size: 13px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 16px 20px 16px 22px;
+  font-size: 14px;
   font-family: var(--pm-font);
-  font-weight: 500;
-  box-shadow: 0 8px 24px rgba(28,25,23,0.25);
+  font-weight: 600;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.25), 0 4px 12px rgba(0, 0, 0, 0.1);
   pointer-events: auto;
-  animation: pm-toast-in 0.2s ease;
+  animation: pm-toast-in 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
   white-space: nowrap;
 }
 
 @keyframes pm-toast-in {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0);    }
+  0% { opacity: 0; transform: translateX(60px) scale(0.9); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
 }
 
 .pm-toast-msg { flex: 1; }
@@ -1071,8 +1159,11 @@ tr.pm-row-alt:hover { background: #f5f4f2; }
   font-family: inherit;
   font-weight: 600;
   cursor: pointer;
-  padding: 4px 12px;
+  padding: 6px 14px;
+  transition: opacity 0.2s;
 }
+
+.pm-toast-undo:hover { opacity: 0.85; }
 
 .pm-toast-close {
   background: none;

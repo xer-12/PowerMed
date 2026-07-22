@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import "./Dashboard.css";
 import { SEED_INVENTORY, SEED_SALES, SEED_CHARITY, PRODUCTS, CUSTOMERS } from "./data/seeds";
-import { PAGE_ICONS, IconGrid, IconLogout, IconSearch, IconBell, IconChevron } from "./components/Icons";
+import { PAGE_ICONS, IconGrid, IconLogout, IconSearch, IconBell, IconChevron, Sun, Moon } from "./components/Icons";
 import { COLORS } from "./styles/tokens";
 import { useLocalStorage } from "./hooks/useLocalStorage";
 import { ToastContainer } from "./components/Toast";
@@ -28,17 +28,38 @@ const PAGES = [
 export default function App() {
   const [page,        setPage]        = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [search,      setSearch]      = useState("");
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [showLowStockAlert, setShowLowStockAlert] = useState(false);
   const [toasts,      setToasts]      = useState([]);
   const prevLowCount = useRef(0);
 
-  const [inventory,  setInventory]  = useLocalStorage("pm-inventory",  SEED_INVENTORY);
-  const [sales,      setSales]      = useLocalStorage("pm-sales",       SEED_SALES);
-  const [charity,    setCharity]    = useLocalStorage("pm-charity",     SEED_CHARITY);
-  const [products,   setProducts]   = useLocalStorage("pm-products",    PRODUCTS);
-  const [customers,  setCustomers]  = useLocalStorage("pm-customers",   CUSTOMERS);
+  const [inventory,  setInventory]  = useState([]);
+  const [sales,      setSales]      = useState([]);
+  const [charity,    setCharity]    = useState([]);
+  const [products,   setProducts]   = useState([]);
+  const [customers,  setCustomers]  = useState([]);
+  const [isDarkMode, setIsDarkMode] = useLocalStorage("pm-dark-mode", false);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("http://localhost:3000/api/inventory").then(r => r.json()),
+      fetch("http://localhost:3000/api/sales").then(r => r.json()),
+      fetch("http://localhost:3000/api/charity").then(r => r.json()),
+      fetch("http://localhost:3000/api/products").then(r => r.json()),
+      fetch("http://localhost:3000/api/customers").then(r => r.json()),
+    ]).then(([inv, sls, chr, prod, cust]) => {
+      setInventory(inv.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      setSales(sls.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      setCharity(chr.sort((a, b) => new Date(b.date) - new Date(a.date)));
+      setProducts(prod);
+      setCustomers(cust);
+    }).catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    if (isDarkMode) document.body.classList.add("dark-mode");
+    else document.body.classList.remove("dark-mode");
+  }, [isDarkMode]);
 
   const addToast = (message, undoFn) => {
     const id = nextId();
@@ -109,14 +130,14 @@ export default function App() {
           <div style={{ position: "fixed", inset: 0, zIndex: 49 }} onClick={() => setShowNotifDropdown(false)} />
           <div style={{
             position: "absolute", top: "100%", right: 0, marginTop: 6, zIndex: 50,
-            background: "#fff", borderRadius: 16, padding: 16, minWidth: 300,
+            background: "var(--bg-card)", borderRadius: 16, padding: 16, minWidth: 300,
             maxHeight: 420, overflowY: "auto",
-            boxShadow: "0 10px 30px rgba(28,25,23,0.15)",
+            boxShadow: "var(--shadow-modal)",
           }}>
             {lowStockItems.length > 0 && (<>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#1c1917", marginBottom: 8 }}>⚠ Low Stock</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-main)", marginBottom: 8 }}>⚠ Low Stock</div>
               {lowStockItems.map((item) => (
-                <div key={item.variant} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12, borderBottom: "1px solid #f5f5f4" }}>
+                <div key={item.variant} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12, borderBottom: "1px solid var(--border-light)" }}>
                   <span>{item.variant}</span>
                   <span style={{ color: item.balance <= 0 ? COLORS.coral : COLORS.orange, fontWeight: 600 }}>{item.balance} left</span>
                 </div>
@@ -124,9 +145,9 @@ export default function App() {
             </>)}
 
             {expiringItems.length > 0 && (<>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#1c1917", marginBottom: 8, marginTop: lowStockItems.length > 0 ? 12 : 0 }}>🕐 Expiring Soon (30 days)</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-main)", marginBottom: 8, marginTop: lowStockItems.length > 0 ? 12 : 0 }}>🕐 Expiring Soon (30 days)</div>
               {expiringItems.map((item) => (
-                <div key={item.variant} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12, borderBottom: "1px solid #f5f5f4" }}>
+                <div key={item.variant} style={{ display: "flex", justifyContent: "space-between", padding: "5px 0", fontSize: 12, borderBottom: "1px solid var(--border-light)" }}>
                   <span>{item.variant}</span>
                   <span style={{ color: COLORS.amber, fontWeight: 600 }}>{item.expiryDate}</span>
                 </div>
@@ -134,7 +155,7 @@ export default function App() {
             </>)}
 
             {totalNotifCount === 0 && (
-              <div style={{ fontSize: 12, color: "#a8a29e" }}>All clear — no alerts.</div>
+              <div style={{ fontSize: 12, color: "var(--text-empty)" }}>All clear — no alerts.</div>
             )}
 
             {totalNotifCount > 0 && (
@@ -174,6 +195,12 @@ export default function App() {
           </nav>
 
           <div className="pm-sidebar-footer">
+            <button className="pm-nav-item" onClick={() => setIsDarkMode(!isDarkMode)} aria-label="Toggle dark mode">
+              <span className="pm-nav-link">
+                {isDarkMode ? <Sun /> : <Moon />}
+                <span className="pm-nav-label">{isDarkMode ? "Light mode" : "Dark mode"}</span>
+              </span>
+            </button>
             <button className="pm-nav-item" aria-label="Sign out">
               <span className="pm-nav-link">
                 <IconLogout />
@@ -185,11 +212,7 @@ export default function App() {
 
         <div className="pm-main-wrap">
           <header className="pm-header">
-            <div className="pm-search">
-              <IconSearch />
-              <input type="search" placeholder={`Search ${pageLabel.toLowerCase()}…`} value={search} onChange={(e) => setSearch(e.target.value)} />
-            </div>
-            <div className="pm-header-actions">
+            <div className="pm-header-actions" style={{ marginLeft: "auto" }}>
               {notifBell}
               <div className="pm-profile">
                 <div className="pm-avatar">PM</div>
@@ -199,27 +222,27 @@ export default function App() {
             </div>
           </header>
 
-          <main className="pm-content">
+          <main className="pm-content" key={page}>
             {page === "dashboard" && (
-              <DashboardPage inventory={inventory} sales={sales} charity={charity} onNavigate={setPage} search={search} />
+              <DashboardPage inventory={inventory} sales={sales} charity={charity} onNavigate={setPage} />
             )}
             {page === "inventory" && (
-              <InventoryPage inventory={inventory} setInventory={setInventory} search={search} products={products} onAddToast={addToast} />
+              <InventoryPage inventory={inventory} setInventory={setInventory} products={products} onAddToast={addToast} />
             )}
             {page === "sales" && (
-              <SalesPage sales={sales} setSales={setSales} inventory={inventory} setInventory={setInventory} search={search} products={products} customers={customers} onAddToast={addToast} />
+              <SalesPage sales={sales} setSales={setSales} inventory={inventory} setInventory={setInventory} products={products} customers={customers} onAddToast={addToast} />
             )}
             {page === "charity" && (
-              <CharityPage charity={charity} setCharity={setCharity} inventory={inventory} setInventory={setInventory} search={search} products={products} onAddToast={addToast} />
+              <CharityPage charity={charity} setCharity={setCharity} inventory={inventory} setInventory={setInventory} products={products} onAddToast={addToast} />
             )}
             {page === "stock" && (
-              <StockPage inventory={inventory} search={search} />
+              <StockPage inventory={inventory} setInventory={setInventory} onAddToast={addToast} />
             )}
             {page === "billing" && (
-              <BillingPage sales={sales} setSales={setSales} search={search} />
+              <BillingPage sales={sales} setSales={setSales} />
             )}
             {page === "products" && (
-              <ProductsPage products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} />
+              <ProductsPage products={products} setProducts={setProducts} customers={customers} setCustomers={setCustomers} onAddToast={addToast} />
             )}
           </main>
         </div>
@@ -230,16 +253,16 @@ export default function App() {
           position: "fixed", inset: 0, zIndex: 200, background: "rgba(28,25,23,0.45)",
           display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)",
         }} onClick={(e) => e.target === e.currentTarget && setShowLowStockAlert(false)}>
-          <div style={{ background: "#fff", borderRadius: 24, padding: 24, maxWidth: 400, width: "95vw", maxHeight: "90vh", overflowY: "auto", boxShadow: "0 24px 60px rgba(28,25,23,0.18)" }}>
+          <div style={{ background: "var(--bg-card)", borderRadius: 24, padding: 24, maxWidth: 400, width: "95vw", maxHeight: "90vh", overflowY: "auto", boxShadow: "var(--shadow-modal)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
               <span style={{ fontSize: 14, fontWeight: 600, color: COLORS.coral }}>⚠ Low Stock Alert</span>
-              <button onClick={() => setShowLowStockAlert(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "#78716c", padding: "2px 6px", lineHeight: 1 }}>✕</button>
+              <button onClick={() => setShowLowStockAlert(false)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 18, color: "var(--text-sub)", padding: "2px 6px", lineHeight: 1 }}>✕</button>
             </div>
-            <div style={{ fontSize: 12, color: "#44403c", marginBottom: 12 }}>
+            <div style={{ fontSize: 12, color: "var(--text-body)", marginBottom: 12 }}>
               {lowStockItems.length} item{lowStockItems.length > 1 ? "s" : ""} {lowStockItems.length > 1 ? "are" : "is"} running low:
             </div>
             {lowStockItems.map((item) => (
-              <div key={item.variant} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 12, borderBottom: "1px solid #f5f5f4" }}>
+              <div key={item.variant} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 12, borderBottom: "1px solid var(--border-light)" }}>
                 <span>{item.variant}</span>
                 <span style={{ color: item.balance <= 0 ? COLORS.coral : COLORS.orange, fontWeight: 600 }}>{item.balance} left</span>
               </div>

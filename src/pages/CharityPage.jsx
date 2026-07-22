@@ -6,9 +6,11 @@ import { Pill } from "../components/Badge";
 import Modal from "../components/Modal";
 import { HeartHandshake, Wallet, TrendingUp, BarChart3, Download } from "../components/Icons";
 import Pagination, { PER_PAGE } from "../components/Pagination";
+import SearchInput from "../components/SearchInput";
+import EmptyState from "../components/EmptyState";
 import { exportCsv } from "../utils/exportCsv";
 
-export default function CharityPage({ charity, setCharity, inventory, setInventory, search: headerSearch, products: propProducts, onAddToast }) {
+export default function CharityPage({ charity, setCharity, inventory, setInventory, products: propProducts, onAddToast }) {
   const products = propProducts || PRODUCTS;
 
   const [search, setSearch]   = useState("");
@@ -18,11 +20,8 @@ export default function CharityPage({ charity, setCharity, inventory, setInvento
 
   const filtered = useMemo(() => charity.filter((r) => {
     const sq = search.toLowerCase();
-    const q  = !search || r.beneficiary.toLowerCase().includes(sq) || r.item.toLowerCase().includes(sq);
-    const hq = headerSearch ? headerSearch.toLowerCase() : "";
-    const h  = !headerSearch || r.beneficiary.toLowerCase().includes(hq) || r.item.toLowerCase().includes(hq);
-    return q && h;
-  }), [charity, search, headerSearch]);
+    return !search || r.beneficiary.toLowerCase().includes(sq) || r.item.toLowerCase().includes(sq);
+  }), [charity, search]);
 
   useEffect(() => { setCurrentPage(1); }, [search]);
 
@@ -38,12 +37,22 @@ export default function CharityPage({ charity, setCharity, inventory, setInvento
       if (!proceed) return;
     }
     if (editRow) {
+      fetch(`http://localhost:3000/api/charity/${editRow.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(row) });
       setCharity((prev) => prev.map((r) => r.id === editRow.id ? row : r));
-      setInventory((prev) => prev.map((r) =>
+      
+      const newInventory = inventory.map((r) =>
         r.autoFrom?.type === "charity" && r.autoFrom.id === editRow.id
           ? { ...r, date: row.date, variant: row.item, qty: row.qty, cost: row.cost }
           : r
-      ));
+      );
+      setInventory(newInventory);
+
+      const updatedInv = newInventory.find(r => r.autoFrom?.type === "charity" && r.autoFrom.id === editRow.id);
+      if (updatedInv) {
+        fetch(`http://localhost:3000/api/inventory/${updatedInv.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(updatedInv) });
+      }
+
+      onAddToast && onAddToast(`Updated charity entry for ${row.item}`);
     } else {
       const available = getStockBalance(inventory, row.item);
       if (row.qty > available) {
@@ -54,24 +63,26 @@ export default function CharityPage({ charity, setCharity, inventory, setInvento
       }
       const charityId = nextId();
       setCharity((prev) => [{ ...row, id: charityId }, ...prev]);
-      // Auto-create the matching Inventory "Out" row so stock stays in sync.
-      setInventory((prev) => [
-        { id: nextId(), date: row.date, variant: row.item, cost: row.cost, qty: row.qty, entry: "Out", autoFrom: { type: "charity", id: charityId } },
-        ...prev,
-      ]);
+      const newInv = { id: nextId(), date: row.date, variant: row.item, cost: row.cost, qty: row.qty, entry: "Out", autoFrom: { type: "charity", id: charityId } };
+      setInventory((prev) => [newInv, ...prev]);
+
+      fetch('http://localhost:3000/api/charity', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...row, id: charityId }) });
+      fetch('http://localhost:3000/api/inventory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(newInv) });
+
+      onAddToast && onAddToast(`Saved charity entry for ${row.item}`);
     }
   };
 
   const handleDelete = (id, item) => {
+    fetch(`http://localhost:3000/api/charity/${id}`, { method: 'DELETE' });
+    const relatedInv = inventory.find(r => r.autoFrom?.type === "charity" && r.autoFrom.id === id);
+    if (relatedInv) {
+      fetch(`http://localhost:3000/api/inventory/${relatedInv.id}`, { method: 'DELETE' });
+    }
+
     setCharity((prev) => prev.filter((r) => r.id !== id));
     setInventory((prev) => prev.filter((r) => !(r.autoFrom?.type === "charity" && r.autoFrom.id === id)));
-    onAddToast && onAddToast(`Deleted charity entry for "${item.beneficiary}"`, () => {
-      setCharity((prev) => [item, ...prev]);
-      setInventory((prev) => [
-        { id: nextId(), date: item.date, variant: item.item, cost: item.cost, qty: item.qty, entry: "Out", autoFrom: { type: "charity", id } },
-        ...prev,
-      ]);
-    });
+    onAddToast && onAddToast(`Deleted charity entry for "${item.beneficiary}"`);
   };
 
   const openAdd  = () => { setEditRow(null); setModal(true); };
@@ -124,7 +135,7 @@ export default function CharityPage({ charity, setCharity, inventory, setInvento
       <div style={S.card}>
         <div style={S.cardHdr}>
           <div style={S.searchRow}>
-            <input style={{ ...S.inputSm, width: 180 }} placeholder="Beneficiary / item…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Beneficiary / item…" width={240} />
             <button style={{ ...S.addBtn, background: "#f5f5f4", color: "#44403c", boxShadow: "none" }} onClick={handleExport}>
               <Download size={14} /> Export
             </button>
@@ -150,8 +161,9 @@ export default function CharityPage({ charity, setCharity, inventory, setInvento
                   <td style={S.tdR}>{peso(r.qty * r.cost)}</td>
                   <td style={S.td}><Pill label={r.item} /></td>
                 </tr>
-              )) : (
-                <tr><td colSpan={6} style={S.empty}>No entries found.</td></tr>
+              )) : null}
+              {paged.length === 0 && (
+                <tr><td colSpan={6} style={{ padding: 0 }}><EmptyState message="No charity records match your filter." /></td></tr>
               )}
             </tbody>
           </table>

@@ -101,6 +101,11 @@ export const getGreeting = () => {
 
 export const nextId = () => Date.now() + Math.floor(Math.random() * 1000);
 
+export const getToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 // --- Stock helpers (single source of truth = Inventory ledger) ---
 
 // Current on-hand balance for a variant, based only on Inventory In/Out rows.

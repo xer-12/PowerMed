@@ -6,6 +6,8 @@ import { Badge } from "../components/Badge";
 import Modal from "../components/Modal";
 import Pagination, { PER_PAGE } from "../components/Pagination";
 import SelectDropdown from "../components/SelectDropdown";
+import SearchInput from "../components/SearchInput";
+import EmptyState from "../components/EmptyState";
 import { Download } from "../components/Icons";
 import { exportCsv } from "../utils/exportCsv";
 
@@ -14,7 +16,7 @@ const ENTRY_OPTIONS = [
   { value: "Out", label: "Out" },
 ];
 
-export default function InventoryPage({ inventory, setInventory, search: headerSearch, products: propProducts, onAddToast }) {
+export default function InventoryPage({ inventory, setInventory, products: propProducts, onAddToast }) {
   const products = propProducts || PRODUCTS;
   const PRODUCT_OPTIONS = products.map((p) => ({ value: p, label: p }));
 
@@ -28,12 +30,10 @@ export default function InventoryPage({ inventory, setInventory, search: headerS
   const filtered = useMemo(() => inventory.filter((r) => {
     const sq = search.toLowerCase();
     const q  = !search || r.variant.toLowerCase().includes(sq) || r.date.includes(sq);
-    const hq = headerSearch ? headerSearch.toLowerCase() : "";
-    const h  = !headerSearch || r.variant.toLowerCase().includes(hq) || r.date.includes(hq);
     const e  = !entryF   || r.entry === entryF;
     const p  = !productF || r.variant === productF;
-    return q && h && e && p;
-  }), [inventory, search, headerSearch, entryF, productF]);
+    return q && e && p;
+  }), [inventory, search, entryF, productF]);
 
   useEffect(() => { setCurrentPage(1); }, [search, entryF, productF]);
 
@@ -46,16 +46,31 @@ export default function InventoryPage({ inventory, setInventory, search: headerS
       if (!proceed) return;
     }
     if (editRow) {
-      setInventory((prev) => prev.map((r) => r.id === editRow.id ? row : r));
+      fetch(`http://localhost:3000/api/inventory/${editRow.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(row)
+      }).then(() => {
+        setInventory((prev) => prev.map((r) => r.id === editRow.id ? row : r));
+        onAddToast && onAddToast(`Updated inventory for ${row.variant}`);
+      });
     } else {
-      setInventory((prev) => [row, ...prev]);
+      fetch('http://localhost:3000/api/inventory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(row)
+      }).then(res => res.json()).then(data => {
+        row.id = data.id;
+        setInventory((prev) => [row, ...prev]);
+        onAddToast && onAddToast(`Added inventory for ${row.variant}`);
+      });
     }
   };
 
   const handleDelete = (id, item) => {
-    setInventory((prev) => prev.filter((r) => r.id !== id));
-    onAddToast && onAddToast(`Deleted "${item.variant}" entry`, () => {
-      setInventory((prev) => [item, ...prev]);
+    fetch(`http://localhost:3000/api/inventory/${id}`, { method: 'DELETE' }).then(() => {
+      setInventory((prev) => prev.filter((r) => r.id !== id));
+      onAddToast && onAddToast(`Deleted "${item.variant}" entry`);
     });
   };
 
@@ -100,7 +115,7 @@ export default function InventoryPage({ inventory, setInventory, search: headerS
       <div style={S.card}>
         <div style={S.cardHdr}>
           <div style={S.searchRow}>
-            <input style={{ ...S.inputSm, width: 140 }} placeholder="Search…" value={search} onChange={(e) => { setSearch(e.target.value); }} />
+            <SearchInput value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search inventory…" width={240} />
             <SelectDropdown value={entryF} onChange={setEntryF} options={ENTRY_OPTIONS} placeholder="All entries" />
             <SelectDropdown value={productF} onChange={setProductF} options={PRODUCT_OPTIONS} placeholder="All products" />
             <button style={{ ...S.addBtn, background: "#f5f5f4", color: "#44403c", boxShadow: "none" }} onClick={handleExport}>
@@ -139,8 +154,9 @@ export default function InventoryPage({ inventory, setInventory, search: headerS
                     {r.expiryDate ? fmtDate(r.expiryDate) : "—"}
                   </td>
                 </tr>
-              )) : (
-                <tr><td colSpan={8} style={S.empty}>No entries match your filter.</td></tr>
+              )) : null}
+              {paged.length === 0 && (
+                <tr><td colSpan={10} style={{ padding: 0 }}><EmptyState message="No inventory data found." /></td></tr>
               )}
             </tbody>
           </table>

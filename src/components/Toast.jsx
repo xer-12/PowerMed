@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { CheckCircle } from "./Icons";
 
 export default function Toast({ id, message, onUndo, onClose }) {
   useEffect(() => {
@@ -9,6 +10,7 @@ export default function Toast({ id, message, onUndo, onClose }) {
 
   return (
     <div className="pm-toast">
+      <CheckCircle size={18} color="#4ade80" />
       <span className="pm-toast-msg">{message}</span>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
         {onUndo && (
